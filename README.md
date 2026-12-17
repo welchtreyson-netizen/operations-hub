@@ -1,8 +1,40 @@
 # Operations Hub · Ledgerline
 
+[Try the interactive demo](https://treysonwelch.com/demos/operations-hub/) · [All demos](https://treysonwelch.com/demos/)
+
+> Independent portfolio project with synthetic data. The devices, agents, customer journeys and revenue are simulated. The demo sends no traffic to managed devices and collects no visitor attribution data. Hosted changes stay in memory and reset on reload.
+
 A corrected order can move sales from one marketing channel to another while total revenue stays flat. Ledgerline compares each incoming record with the accepted ledger, shows the differences and waits for a decision before updating the dashboard.
 
 ![Sales, refunds and ad spend for a fictional shop, with daily bars and channel totals](docs/overview.png)
+
+## Follow one deal from first visit to booked sale
+
+1. In **CRM**, open Blue Kite. Inspect the source and campaign on its visits. Add a simulated visit from a different channel.
+2. Stage the sale, then accept it in **Imports**. Before acceptance, its value stays in the pipeline. Rejection returns it to Proposal.
+3. In **Attribution**, search for `CRM-8`. Compare first touch, last touch and a linear split. Each model allocates the same net sales down to the cent. Orders without tracked visits use the booked channel. The campaign table always uses first touch.
+
+![Fictional customer pipeline with owners, deal values and follow-up dates](docs/crm.png)
+
+## Review the agents' work
+
+The [four local agents](server/agents.js) run deterministic rules on demand. The endpoint monitor checks agent coverage, device alerts and missing heartbeats. The access reviewer checks simulated admin MFA. The campaign auditor flags missing labels. The follow-up planner finds open deals that need attention.
+
+Run all checks, review a recommendation, then approve or dismiss it. The server rechecks the finding before applying a change. A dismissed issue can return if the underlying condition still holds. **Activity** displays the last 100 workspace events alongside the batch history.
+
+![Four agents and a human review queue](docs/agents.png)
+
+## Simulate a server failure
+
+The [load balancer](server/routing.js) distributes one second of synthetic demand across four devices. Weighted round robin uses the capacity of each device as its weight. Simple round robin gives each available device a turn. A request costs one unit and unused capacity does not carry over.
+
+Try 720 requests per second. Drain the 360-unit device to see 180 rejections, then restore it. Switch to **Security** and simulate an alert. The affected endpoint immediately stops serving traffic. Approval of isolation keeps it outside the pool. Changing its administrative mode cannot override an unhealthy security status.
+
+![Per-device capacity, routing policy and maintenance controls](docs/routing.png)
+
+![Simulated endpoint protection and access controls](docs/security.png)
+
+These checks only change fictional records. They do not inspect a real device, run security software, send traffic or enforce policy. The CRM records visits that you enter explicitly. It does not track website visitors.
 
 ## Try a reconciliation
 
@@ -43,6 +75,11 @@ The browser tests run against a separate in-memory server on port 4313. Set `PW_
 
 ```mermaid
 flowchart LR
+  CRM[Deals and tracked visits] --> Import
+  Agents[Rule checks] --> Review[Operator decisions]
+  Review --> CRM
+  Review --> Fleet[Device health]
+  Fleet --> Routing[Traffic simulator]
   Import[Orders and ad spend] --> Check[Validate dates and integer cents]
   Check --> Compare[Compare by stable key]
   Compare --> Queue[Pending batch]
@@ -73,4 +110,15 @@ Net sales are gross sales less refunds. Channel ROAS divides net sales attribute
 
 ## Tradeoffs and next steps
 
-The demo uses fictional single-currency records, local JSON import and deterministic sample data. Attribution is provided by the input. It does not establish causality. The activity log stores batch outcomes and counts, and the screen displays the latest 100. A larger system would retain detailed change history, track data completeness by source, and separate approval permissions from ingestion.
+The demo uses fictional single-currency records, local JSON import and deterministic sample data. The overview reports the booked channel. The attribution simulator redistributes credit for comparison and does not establish causality. The activity log stores batch outcomes and counts, and the screen displays the latest 100. A larger system would retain detailed change history, track data completeness by source, and separate approval permissions from ingestion.
+
+## Build the hosted demo
+
+After installing dependencies and Playwright Chromium, run these commands from the project root.
+
+```sh
+npm run build:demo
+npm run test:demo
+```
+
+Serve the contents of `dist/` from a static HTTP server. The browser runs the application's domain logic against a temporary SQLite database via sql.js. Serve `.wasm` files as `application/wasm`. The browser test exercises the build under a nested URL and checks for unexpected network requests. Use fictional examples only. Files you download remain on your device after a reset.

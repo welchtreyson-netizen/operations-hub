@@ -93,23 +93,106 @@ function display(k, v) {
 function history() {
   return `<section class="panel"><h2>Recent batches</h2><div class="scroll"><table><thead><tr><th>Batch</th><th>Staged (UTC)</th><th>Added*</th><th>Changed*</th><th>Skipped</th><th>Status</th></tr></thead><tbody>${state.runs.map((r) => `<tr><th>#${r.id}</th><td>${r.created}</td><td>${r.added}</td><td>${r.changed}</td><td>${r.skipped}</td><td>${r.status}</td></tr>`).join("")}</tbody></table></div><small>* Counts describe the proposal. Only accepted batches changed the ledger.</small></section>`;
 }
+import * as workspace from "./workspace.js";
+let model = "Last touch";
 function render() {
-  const r = state.report;
+  const { report: r, workspace: s } = state;
+  const pages = {
+    Overview: () => workspace.shortcuts(s) + report(),
+    Imports: imports,
+    Activity: () => history() + workspace.events(s),
+    Security: () => workspace.security(s),
+    "Load balancer": () => workspace.balancer(s),
+    "Agent hub": () => workspace.agentHub(s),
+    CRM: () => workspace.crm(s, r.end),
+    Attribution: () => workspace.attribution(s, r, model),
+  };
+  const ranged = ["Overview", "Attribution"].includes(tab);
+  const dates = short(r.from) + " – " + short(r.end) + ", " + r.end.slice(0, 4);
   el("app").innerHTML =
     `<aside><div class="brand">${I("intersect-three-fill")}Ledgerline</div><div class="org">${I("storefront")}Folio Supply</div>
- <nav>${["Overview", "Imports", "Activity"].map((name, i) => `<button data-act="tab" data-id="${name}" aria-pressed="${name === tab}">${I(["squares-four", "tray-arrow-down", "clock-counter-clockwise"][i])}${name}${name === "Imports" && state.pending ? "<b>1</b>" : ""}</button>`).join("")}</nav>
+ <nav>${workspace.sidebar(s, !!state.pending, tab)}</nav>
  <div class="bottom"><span>Local demo · USD</span><button data-act="reset">${I("arrow-counter-clockwise")}Reset data</button></div></aside>
  <main><div class="row top"><span>Operations Hub / ${tab}</span><button class="primary" data-act="tab" data-id="Imports">${I("upload-simple")}Import data</button></div>
- <header><div><h1>${tab === "Overview" ? "Sales overview" : tab}</h1><p>${tab === "Overview" ? short(r.from) + " – " + short(r.end) + ", " + r.end.slice(0, 4) : tab === "Imports" ? "Check incoming data before changing the dashboard." : "Track import decisions on this device."}</p></div>
- ${tab === "Overview" ? `<div class="ranges">${[7, 14, 28].map((n) => `<button data-act="days" data-id="${n}" aria-pressed="${days === n}">${n} days</button>`).join("")}</div>` : ""}</header>
+ <header><div><h1>${tab === "Overview" ? "Sales overview" : tab === "CRM" ? "Customer relationships" : tab}</h1><p>${ranged ? dates : workspace.hints[tab]}</p></div>
+ ${ranged ? `<div class="ranges">${[7, 14, 28].map((n) => `<button data-act="days" data-id="${n}" aria-pressed="${days === n}">${n} days</button>`).join("")}</div>` : ""}</header>
  ${state.pending && tab === "Overview" ? '<button class="alert" data-act="tab" data-id="Imports">Batch awaiting review →</button>' : ""}
- ${tab === "Overview" ? report() : tab === "Imports" ? imports() : history()}
- </main>`;
+ ${pages[tab]()}</main>`;
+  if (tab === "Attribution") {
+    workspace.journeys(s);
+    el("lookup").oninput = (e) => workspace.journeys(s, e.target.value);
+  }
 }
 bind(async (act, id) => {
+  const s = state.workspace;
   if (act === "tab") {
+    close();
     tab = id;
     render();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (["traffic", "drain", "offline", "restore"].includes(act)) {
+    const data =
+      act === "traffic"
+        ? { policy: el("policy").value, demand: el("demand").valueAsNumber }
+        : {
+            id: +id,
+            mode: { drain: "Drained", offline: "Offline", restore: "Online" }[
+              act
+            ],
+          };
+    const controls=document.querySelectorAll('.routing input,.routing select,.routing button,.machine button')
+    controls.forEach(control=>control.disabled=true)
+    try{state = await api(act === "traffic" ? "traffic" : "node", {
+      ...data,
+      days,
+      version: s.version,
+    });}finally{controls.forEach(control=>control.disabled=false)}
+    render();
+    notify(state.message);
+    return;
+  }
+  if (act === "model") {
+    model = id;
+    render();
+    return;
+  }
+  if (act === "deal") return workspace.detail(s, +id);
+  if (act === "newDeal") return workspace.newDeal(s);
+  if (act === "review") return workspace.review(s, +id);
+  if (
+    [
+      "create",
+      "touch",
+      "edit",
+      "closeDeal",
+      "run",
+      "alert",
+      "approve",
+      "dismiss",
+    ].includes(act)
+  ) {
+    if (
+      act === "closeDeal" &&
+      (el("note").value.trim() ||
+        ["owner", "stage", "due"].some(
+          (k) => el(k).value !== s.deals.find((d) => d.id === +id)[k],
+        ))
+    )
+      throw Error("Save your edits before staging this sale.");
+    state = await api(act, {
+      days,
+      version: s.version,
+      id: +id,
+      scope: id,
+      ...workspace.fields(act),
+    });
+    close();
+    if (act === "closeDeal") tab = "Imports";
+    render();
+    if (act === "touch") workspace.detail(state.workspace, +id);
+    else notify(state.message);
     return;
   }
   if (act === "day") {
@@ -129,7 +212,9 @@ bind(async (act, id) => {
     );
   if (
     act === "reset" &&
-    !confirm("Replace all imports and history with the original demo?")
+    !confirm(
+      "Replace the full workspace, including deals, imports and security history, with the original demo?",
+    )
   )
     return;
   if (act === "days") {

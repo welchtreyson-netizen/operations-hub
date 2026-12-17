@@ -1,4 +1,5 @@
-﻿import { day, example, validate, rollup } from "./ledger.js";
+import { day, example, validate, rollup } from "./ledger.js";
+import { install, command, describe, finalize } from "./workspace.js";
 function save(db, entries) {
   const put = db.prepare(
     "INSERT INTO ledger(kind,key,value) VALUES (?,?,?) ON CONFLICT(kind,key) DO UPDATE SET value=excluded.value",
@@ -20,18 +21,24 @@ export function initialize(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS ledger(kind TEXT,key TEXT,value TEXT,PRIMARY KEY(kind,key));
  CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY AUTOINCREMENT,status TEXT,added INTEGER,changed INTEGER,skipped INTEGER,staged TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);`);
   if (!db.prepare("SELECT 1 FROM runs").get()) seed(db);
+  install(db);
 }
 export function dispatch(db, q) {
   const days = q.days ?? 28;
   if (![7, 14, 28].includes(days))
     throw new RangeError("Unsupported date range.");
   const pending = db.prepare("SELECT * FROM runs WHERE status='Pending'").get();
+  const latest = () =>
+    db
+      .prepare("SELECT max(json_extract(value,'$.date')) as date FROM ledger")
+      .get().date;
   let message = "";
   switch (q.action) {
     case "state":
       break;
     case "reset":
       seed(db);
+      install(db, true);
       break;
     case "stage": {
       if (pending) throw new RangeError("Resolve the pending batch first.");
@@ -77,6 +84,7 @@ export function dispatch(db, q) {
           );
         save(db, JSON.parse(pending.staged));
       }
+      finalize(db, pending.id, q.action === "accept", latest());
       message = q.action === "accept" ? "Accepted" : "Rejected";
       db.prepare("UPDATE runs SET status=?,staged=NULL WHERE id=?").run(
         message,
@@ -85,7 +93,8 @@ export function dispatch(db, q) {
       break;
     }
     default:
-      throw new RangeError("Unknown action.");
+      message = command(db, q, latest(), pending);
+      if (message === null) throw new RangeError("Unknown action.");
   }
   const data = db
     .prepare("SELECT value FROM ledger")
@@ -107,6 +116,7 @@ export function dispatch(db, q) {
     .all();
   return {
     report,
+    workspace: describe(db, data, report),
     runs,
     pending: queue ? { ...queue, staged: JSON.parse(queue.staged) } : null,
     sample,

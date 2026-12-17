@@ -1,4 +1,5 @@
 @import url("/base.css");
+@import url("/workspace.css");
 :root {
   --paper: #f4f6f8;
   --muted: #606e7d;

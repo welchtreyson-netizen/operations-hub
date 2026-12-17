@@ -1,0 +1,43 @@
+.demo-notice {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: 0 20px;
+  min-height: 36px;
+  gap: 12px;
+  font:
+    500 12px/1.35 system-ui,
+    sans-serif;
+  background: #122031;
+  color: #e0e7ee;
+  text-align: center;
+}
+.demo-notice a {
+  color: white;
+  white-space: nowrap;
+  font-weight: 650;
+  text-decoration: none;
+}
+.demo-notice a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 600px) {
+  .demo-notice {
+    min-height: 52px;
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 11px;
+  }
+}
+@media (min-width: 931px) {
+  aside {
+    top: 36px;
+  }
+  .demo-notice {
+    position: sticky;
+    top: 0;
+  }
+}

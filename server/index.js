@@ -20,6 +20,8 @@ try {
 const assets = {
   "/": ["web/index.html", "text/html"],
   "/app.js": ["web/app.js", "text/javascript"],
+  "/workspace.js": ["web/workspace.js", "text/javascript"],
+  "/workspace.css": ["web/workspace.css", "text/css"],
   "/ui.js": ["web/ui.js", "text/javascript"],
   "/style.css": ["web/style.css", "text/css"],
   "/base.css": ["web/base.css", "text/css"],
